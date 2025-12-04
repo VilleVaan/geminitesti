@@ -1,0 +1,509 @@
+import React, { useState, useEffect } from 'react';
+import { Search, MapPin, Globe, Users, Navigation, RefreshCw, Trophy, AlertCircle, Compass, Star } from 'lucide-react';
+
+// --- APUFUNKTIOT ---
+
+const toRad = (value) => (value * Math.PI) / 180;
+const toDeg = (value) => (value * 180) / Math.PI;
+
+const calculateDistance = (lat1, lon1, lat2, lon2) => {
+  const R = 6371; 
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R * c);
+};
+
+const calculateBearing = (startLat, startLng, destLat, destLng) => {
+  const startLatRad = toRad(startLat);
+  const startLngRad = toRad(startLng);
+  const destLatRad = toRad(destLat);
+  const destLngRad = toRad(destLng);
+
+  const y = Math.sin(destLngRad - startLngRad) * Math.cos(destLatRad);
+  const x = Math.cos(startLatRad) * Math.sin(destLatRad) -
+            Math.sin(startLatRad) * Math.cos(destLatRad) * Math.cos(destLngRad - startLngRad);
+  
+  const brng = toDeg(Math.atan2(y, x));
+  return (brng + 360) % 360;
+};
+
+// --- DATA ---
+const CITIES = [
+  // Eurooppa
+  { name: "Helsinki", continent: "Eurooppa", country: "Suomi", population: 660000, hemisphere: "Pohjoinen", coords: { lat: 60.169, lng: 24.938 } },
+  { name: "Tukholma", continent: "Eurooppa", country: "Ruotsi", population: 980000, hemisphere: "Pohjoinen", coords: { lat: 59.329, lng: 18.068 } },
+  { name: "Oslo", continent: "Eurooppa", country: "Norja", population: 700000, hemisphere: "Pohjoinen", coords: { lat: 59.913, lng: 10.752 } },
+  { name: "Kööpenhamina", continent: "Eurooppa", country: "Tanska", population: 640000, hemisphere: "Pohjoinen", coords: { lat: 55.676, lng: 12.568 } },
+  { name: "Lontoo", continent: "Eurooppa", country: "Iso-Britannia", population: 8900000, hemisphere: "Pohjoinen", coords: { lat: 51.507, lng: -0.127 } },
+  { name: "Manchester", continent: "Eurooppa", country: "Iso-Britannia", population: 550000, hemisphere: "Pohjoinen", coords: { lat: 53.480, lng: -2.242 } },
+  { name: "Pariisi", continent: "Eurooppa", country: "Ranska", population: 2100000, hemisphere: "Pohjoinen", coords: { lat: 48.856, lng: 2.352 } },
+  { name: "Lyon", continent: "Eurooppa", country: "Ranska", population: 520000, hemisphere: "Pohjoinen", coords: { lat: 45.764, lng: 4.835 } },
+  { name: "Berliini", continent: "Eurooppa", country: "Saksa", population: 3700000, hemisphere: "Pohjoinen", coords: { lat: 52.520, lng: 13.405 } },
+  { name: "München", continent: "Eurooppa", country: "Saksa", population: 1500000, hemisphere: "Pohjoinen", coords: { lat: 48.135, lng: 11.582 } },
+  { name: "Hampuri", continent: "Eurooppa", country: "Saksa", population: 1850000, hemisphere: "Pohjoinen", coords: { lat: 53.551, lng: 9.993 } },
+  { name: "Rooma", continent: "Eurooppa", country: "Italia", population: 2800000, hemisphere: "Pohjoinen", coords: { lat: 41.902, lng: 12.496 } },
+  { name: "Milano", continent: "Eurooppa", country: "Italia", population: 1400000, hemisphere: "Pohjoinen", coords: { lat: 45.464, lng: 9.190 } },
+  { name: "Madrid", continent: "Eurooppa", country: "Espanja", population: 3300000, hemisphere: "Pohjoinen", coords: { lat: 40.416, lng: -3.703 } },
+  { name: "Barcelona", continent: "Eurooppa", country: "Espanja", population: 1600000, hemisphere: "Pohjoinen", coords: { lat: 41.385, lng: 2.173 } },
+  { name: "Lissabon", continent: "Eurooppa", country: "Portugali", population: 545000, hemisphere: "Pohjoinen", coords: { lat: 38.722, lng: -9.139 } },
+  { name: "Amsterdam", continent: "Eurooppa", country: "Alankomaat", population: 900000, hemisphere: "Pohjoinen", coords: { lat: 52.367, lng: 4.904 } },
+  { name: "Bryssel", continent: "Eurooppa", country: "Belgia", population: 1200000, hemisphere: "Pohjoinen", coords: { lat: 50.850, lng: 4.351 } },
+  { name: "Wien", continent: "Eurooppa", country: "Itävalta", population: 1900000, hemisphere: "Pohjoinen", coords: { lat: 48.208, lng: 16.373 } },
+  { name: "Zürich", continent: "Eurooppa", country: "Sveitsi", population: 430000, hemisphere: "Pohjoinen", coords: { lat: 47.376, lng: 8.541 } },
+  { name: "Praha", continent: "Eurooppa", country: "Tšekki", population: 1300000, hemisphere: "Pohjoinen", coords: { lat: 50.075, lng: 14.437 } },
+  { name: "Varsova", continent: "Eurooppa", country: "Puola", population: 1800000, hemisphere: "Pohjoinen", coords: { lat: 52.229, lng: 21.012 } },
+  { name: "Budapest", continent: "Eurooppa", country: "Unkari", population: 1750000, hemisphere: "Pohjoinen", coords: { lat: 47.497, lng: 19.040 } },
+  { name: "Ateena", continent: "Eurooppa", country: "Kreikka", population: 660000, hemisphere: "Pohjoinen", coords: { lat: 37.983, lng: 23.729 } },
+  { name: "Dublin", continent: "Eurooppa", country: "Irlanti", population: 550000, hemisphere: "Pohjoinen", coords: { lat: 53.349, lng: -6.260 } },
+  { name: "Moskova", continent: "Eurooppa", country: "Venäjä", population: 13000000, hemisphere: "Pohjoinen", coords: { lat: 55.755, lng: 37.617 } },
+  { name: "Pietari", continent: "Eurooppa", country: "Venäjä", population: 5400000, hemisphere: "Pohjoinen", coords: { lat: 59.934, lng: 30.335 } },
+  { name: "Kiova", continent: "Eurooppa", country: "Ukraina", population: 2900000, hemisphere: "Pohjoinen", coords: { lat: 50.450, lng: 30.523 } },
+  { name: "Istanbul", continent: "Eurooppa/Aasia", country: "Turkki", population: 15400000, hemisphere: "Pohjoinen", coords: { lat: 41.008, lng: 28.978 } },
+  { name: "Reykjavik", continent: "Eurooppa", country: "Islanti", population: 135000, hemisphere: "Pohjoinen", coords: { lat: 64.146, lng: -21.942 } },
+  { name: "Tallinna", continent: "Eurooppa", country: "Viro", population: 440000, hemisphere: "Pohjoinen", coords: { lat: 59.437, lng: 24.753 } },
+  { name: "Riika", continent: "Eurooppa", country: "Latvia", population: 630000, hemisphere: "Pohjoinen", coords: { lat: 56.949, lng: 24.105 } },
+  
+  // Pohjois-Amerikka
+  { name: "New York", continent: "P-Amerikka", country: "USA", population: 8400000, hemisphere: "Pohjoinen", coords: { lat: 40.712, lng: -74.006 } },
+  { name: "Los Angeles", continent: "P-Amerikka", country: "USA", population: 3900000, hemisphere: "Pohjoinen", coords: { lat: 34.052, lng: -118.243 } },
+  { name: "Chicago", continent: "P-Amerikka", country: "USA", population: 2700000, hemisphere: "Pohjoinen", coords: { lat: 41.878, lng: -87.629 } },
+  { name: "Houston", continent: "P-Amerikka", country: "USA", population: 2300000, hemisphere: "Pohjoinen", coords: { lat: 29.760, lng: -95.369 } },
+  { name: "Phoenix", continent: "P-Amerikka", country: "USA", population: 1600000, hemisphere: "Pohjoinen", coords: { lat: 33.448, lng: -112.074 } },
+  { name: "Philadelphia", continent: "P-Amerikka", country: "USA", population: 1600000, hemisphere: "Pohjoinen", coords: { lat: 39.952, lng: -75.165 } },
+  { name: "San Francisco", continent: "P-Amerikka", country: "USA", population: 870000, hemisphere: "Pohjoinen", coords: { lat: 37.774, lng: -122.419 } },
+  { name: "Miami", continent: "P-Amerikka", country: "USA", population: 440000, hemisphere: "Pohjoinen", coords: { lat: 25.761, lng: -80.191 } },
+  { name: "Toronto", continent: "P-Amerikka", country: "Kanada", population: 2900000, hemisphere: "Pohjoinen", coords: { lat: 43.653, lng: -79.383 } },
+  { name: "Montreal", continent: "P-Amerikka", country: "Kanada", population: 1780000, hemisphere: "Pohjoinen", coords: { lat: 45.501, lng: -73.567 } },
+  { name: "Vancouver", continent: "P-Amerikka", country: "Kanada", population: 675000, hemisphere: "Pohjoinen", coords: { lat: 49.282, lng: -123.120 } },
+  { name: "Ottawa", continent: "P-Amerikka", country: "Kanada", population: 1000000, hemisphere: "Pohjoinen", coords: { lat: 45.421, lng: -75.697 } },
+  { name: "México", continent: "P-Amerikka", country: "Meksiko", population: 9200000, hemisphere: "Pohjoinen", coords: { lat: 19.432, lng: -99.133 } },
+  { name: "Havanna", continent: "P-Amerikka", country: "Kuuba", population: 2100000, hemisphere: "Pohjoinen", coords: { lat: 23.113, lng: -82.366 } },
+  { name: "Panama", continent: "P-Amerikka", country: "Panama", population: 880000, hemisphere: "Pohjoinen", coords: { lat: 8.982, lng: -79.519 } },
+
+  // Etelä-Amerikka
+  { name: "São Paulo", continent: "E-Amerikka", country: "Brasilia", population: 12300000, hemisphere: "Eteläinen", coords: { lat: -23.550, lng: -46.633 } },
+  { name: "Rio de Janeiro", continent: "E-Amerikka", country: "Brasilia", population: 6700000, hemisphere: "Eteläinen", coords: { lat: -22.906, lng: -43.172 } },
+  { name: "Brasília", continent: "E-Amerikka", country: "Brasilia", population: 3000000, hemisphere: "Eteläinen", coords: { lat: -15.826, lng: -47.921 } },
+  { name: "Buenos Aires", continent: "E-Amerikka", country: "Argentiina", population: 3000000, hemisphere: "Eteläinen", coords: { lat: -34.603, lng: -58.381 } },
+  { name: "Santiago", continent: "E-Amerikka", country: "Chile", population: 5600000, hemisphere: "Eteläinen", coords: { lat: -33.448, lng: -70.669 } },
+  { name: "Bogotá", continent: "E-Amerikka", country: "Kolumbia", population: 7200000, hemisphere: "Pohjoinen", coords: { lat: 4.711, lng: -74.072 } },
+  { name: "Lima", continent: "E-Amerikka", country: "Peru", population: 9700000, hemisphere: "Eteläinen", coords: { lat: -12.046, lng: -77.042 } },
+  { name: "Caracas", continent: "E-Amerikka", country: "Venezuela", population: 2000000, hemisphere: "Pohjoinen", coords: { lat: 10.480, lng: -66.903 } },
+  { name: "Montevideo", continent: "E-Amerikka", country: "Uruguay", population: 1300000, hemisphere: "Eteläinen", coords: { lat: -34.901, lng: -56.164 } },
+  { name: "La Paz", continent: "E-Amerikka", country: "Bolivia", population: 800000, hemisphere: "Eteläinen", coords: { lat: -16.500, lng: -68.119 } },
+
+  // Aasia
+  { name: "Tokio", continent: "Aasia", country: "Japani", population: 14000000, hemisphere: "Pohjoinen", coords: { lat: 35.676, lng: 139.650 } },
+  { name: "Osaka", continent: "Aasia", country: "Japani", population: 2700000, hemisphere: "Pohjoinen", coords: { lat: 34.693, lng: 135.502 } },
+  { name: "Kioto", continent: "Aasia", country: "Japani", population: 1470000, hemisphere: "Pohjoinen", coords: { lat: 35.011, lng: 135.768 } },
+  { name: "Peking", continent: "Aasia", country: "Kiina", population: 21500000, hemisphere: "Pohjoinen", coords: { lat: 39.904, lng: 116.407 } },
+  { name: "Shanghai", continent: "Aasia", country: "Kiina", population: 26300000, hemisphere: "Pohjoinen", coords: { lat: 31.230, lng: 121.473 } },
+  { name: "Hongkong", continent: "Aasia", country: "Kiina", population: 7500000, hemisphere: "Pohjoinen", coords: { lat: 22.319, lng: 114.169 } },
+  { name: "Soul", continent: "Aasia", country: "Etelä-Korea", population: 9700000, hemisphere: "Pohjoinen", coords: { lat: 37.566, lng: 126.978 } },
+  { name: "Delhi", continent: "Aasia", country: "Intia", population: 16800000, hemisphere: "Pohjoinen", coords: { lat: 28.704, lng: 77.102 } },
+  { name: "Mumbai", continent: "Aasia", country: "Intia", population: 12500000, hemisphere: "Pohjoinen", coords: { lat: 19.076, lng: 72.877 } },
+  { name: "Bangkok", continent: "Aasia", country: "Thaimaa", population: 10500000, hemisphere: "Pohjoinen", coords: { lat: 13.756, lng: 100.501 } },
+  { name: "Singapore", continent: "Aasia", country: "Singapore", population: 5700000, hemisphere: "Pohjoinen", coords: { lat: 1.352, lng: 103.819 } },
+  { name: "Jakarta", continent: "Aasia", country: "Indonesia", population: 10500000, hemisphere: "Eteläinen", coords: { lat: -6.208, lng: 106.845 } },
+  { name: "Manila", continent: "Aasia", country: "Filippiinit", population: 1800000, hemisphere: "Pohjoinen", coords: { lat: 14.599, lng: 120.984 } },
+  { name: "Kuala Lumpur", continent: "Aasia", country: "Malesia", population: 1800000, hemisphere: "Pohjoinen", coords: { lat: 3.139, lng: 101.686 } },
+  { name: "Hanoi", continent: "Aasia", country: "Vietnam", population: 8000000, hemisphere: "Pohjoinen", coords: { lat: 21.028, lng: 105.854 } },
+  { name: "Dubai", continent: "Aasia", country: "UAE", population: 3300000, hemisphere: "Pohjoinen", coords: { lat: 25.204, lng: 55.270 } },
+  { name: "Riad", continent: "Aasia", country: "Saudi-Arabia", population: 7000000, hemisphere: "Pohjoinen", coords: { lat: 24.713, lng: 46.675 } },
+  { name: "Teheran", continent: "Aasia", country: "Iran", population: 8700000, hemisphere: "Pohjoinen", coords: { lat: 35.689, lng: 51.389 } },
+  { name: "Bagdad", continent: "Aasia", country: "Irak", population: 7600000, hemisphere: "Pohjoinen", coords: { lat: 33.312, lng: 44.366 } },
+  { name: "Tel Aviv", continent: "Aasia", country: "Israel", population: 460000, hemisphere: "Pohjoinen", coords: { lat: 32.085, lng: 34.781 } },
+  { name: "Jerusalem", continent: "Aasia", country: "Israel", population: 930000, hemisphere: "Pohjoinen", coords: { lat: 31.768, lng: 35.213 } },
+
+  // Afrikka
+  { name: "Kairo", continent: "Afrikka", country: "Egypti", population: 9800000, hemisphere: "Pohjoinen", coords: { lat: 30.044, lng: 31.235 } },
+  { name: "Kapkaupunki", continent: "Afrikka", country: "Etelä-Afrikka", population: 4300000, hemisphere: "Eteläinen", coords: { lat: -33.924, lng: 18.424 } },
+  { name: "Johannesburg", continent: "Afrikka", country: "Etelä-Afrikka", population: 5600000, hemisphere: "Eteläinen", coords: { lat: -26.204, lng: 28.047 } },
+  { name: "Lagos", continent: "Afrikka", country: "Nigeria", population: 14800000, hemisphere: "Pohjoinen", coords: { lat: 6.524, lng: 3.379 } },
+  { name: "Nairobi", continent: "Afrikka", country: "Kenia", population: 4400000, hemisphere: "Eteläinen", coords: { lat: -1.292, lng: 36.821 } },
+  { name: "Addis Abeba", continent: "Afrikka", country: "Etiopia", population: 3400000, hemisphere: "Pohjoinen", coords: { lat: 9.030, lng: 38.746 } },
+  { name: "Casablanca", continent: "Afrikka", country: "Marokko", population: 3400000, hemisphere: "Pohjoinen", coords: { lat: 33.573, lng: -7.589 } },
+  { name: "Tunis", continent: "Afrikka", country: "Tunisia", population: 640000, hemisphere: "Pohjoinen", coords: { lat: 36.806, lng: 10.181 } },
+  { name: "Dakar", continent: "Afrikka", country: "Senegal", population: 1100000, hemisphere: "Pohjoinen", coords: { lat: 14.716, lng: -17.467 } },
+
+  // Oseania
+  { name: "Sydney", continent: "Oseania", country: "Australia", population: 5300000, hemisphere: "Eteläinen", coords: { lat: -33.868, lng: 151.209 } },
+  { name: "Melbourne", continent: "Oseania", country: "Australia", population: 5000000, hemisphere: "Eteläinen", coords: { lat: -37.813, lng: 144.963 } },
+  { name: "Brisbane", continent: "Oseania", country: "Australia", population: 2500000, hemisphere: "Eteläinen", coords: { lat: -27.469, lng: 153.025 } },
+  { name: "Perth", continent: "Oseania", country: "Australia", population: 2100000, hemisphere: "Eteläinen", coords: { lat: -31.950, lng: 115.860 } },
+  { name: "Auckland", continent: "Oseania", country: "Uusi-Seelanti", population: 1600000, hemisphere: "Eteläinen", coords: { lat: -36.848, lng: 174.763 } },
+  { name: "Wellington", continent: "Oseania", country: "Uusi-Seelanti", population: 215000, hemisphere: "Eteläinen", coords: { lat: -41.286, lng: 174.776 } },
+];
+
+const formatPop = (num) => {
+  if (num >= 1000000) return (num / 1000000).toFixed(1) + " milj.";
+  return (num / 1000).toFixed(0) + " t";
+};
+
+export default function CityDle() {
+  const [targetCity, setTargetCity] = useState(null);
+  const [guesses, setGuesses] = useState([]);
+  const [input, setInput] = useState("");
+  const [gameState, setGameState] = useState('playing'); // playing, won
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  
+  // Scoring states
+  const [score, setScore] = useState(5000);
+  const [highScore, setHighScore] = useState(0);
+
+  useEffect(() => {
+    // Alustus: Turvallinen tapa ilman URL-hässäkkää
+    const initGame = () => {
+      // 1. Lataa highscore jos mahdollista
+      try {
+        const savedHigh = localStorage.getItem('citydle_highscore');
+        if (savedHigh) setHighScore(parseInt(savedHigh));
+      } catch (e) {
+        // Ignored: LocalStorage saattaa olla estetty
+      }
+
+      // 2. Aloita aina satunnaisella pelillä tässä ympäristössä
+      startNewGameLogic();
+    };
+
+    initGame();
+  }, []);
+
+  const startNewGameLogic = () => {
+    const randomCity = CITIES[Math.floor(Math.random() * CITIES.length)];
+    setTargetCity(randomCity);
+    setGuesses([]);
+    setGameState('playing');
+    setInput("");
+    setShowSuggestions(false);
+    setScore(5000); 
+  };
+
+  const startNewGame = () => {
+    startNewGameLogic();
+  };
+
+  const handleGuess = (cityName) => {
+    const cityData = CITIES.find(c => c.name.toLowerCase() === cityName.toLowerCase());
+    
+    if (!cityData) return; 
+    if (guesses.some(g => g.name === cityData.name)) {
+      setInput("");
+      return; 
+    }
+
+    const distance = calculateDistance(
+      cityData.coords.lat, cityData.coords.lng,
+      targetCity.coords.lat, targetCity.coords.lng
+    );
+
+    const bearing = calculateBearing(
+      cityData.coords.lat, cityData.coords.lng,
+      targetCity.coords.lat, targetCity.coords.lng
+    );
+
+    const newGuess = { ...cityData, distance, bearing };
+    const newGuesses = [newGuess, ...guesses];
+    setGuesses(newGuesses);
+    setInput("");
+    setShowSuggestions(false);
+
+    if (cityData.name === targetCity.name) {
+      setGameState('won');
+      // Update highscore
+      try {
+        if (score > highScore) {
+          setHighScore(score);
+          localStorage.setItem('citydle_highscore', score);
+        }
+      } catch(e) {}
+    } else {
+      setScore(prev => Math.max(0, prev - 250));
+    }
+  };
+
+  const filteredCities = CITIES.filter(c => 
+    c.name.toLowerCase().includes(input.toLowerCase()) &&
+    !guesses.some(g => g.name === c.name)
+  ).sort((a, b) => a.name.localeCompare(b.name));
+
+  const AttributeCell = ({ label, value, isCorrect, numericIndicator, type, bearing, distance }) => {
+    let bgColor = "bg-gray-100 dark:bg-slate-700";
+    let content = value;
+    
+    if (isCorrect) {
+      bgColor = "bg-green-500 text-white";
+    } else if (type === 'distance') {
+        if (distance < 1000) bgColor = "bg-yellow-400 text-black"; 
+        else if (distance < 3000) bgColor = "bg-orange-400 text-white"; 
+        else bgColor = "bg-gray-200 dark:bg-slate-700"; 
+        
+        content = (
+          <div className="flex items-center gap-1">
+             <span>{distance} km</span>
+             {distance > 0 && (
+               <Compass 
+                className="w-5 h-5 ml-1" 
+                style={{ transform: `rotate(${bearing}deg)` }} 
+               />
+             )}
+          </div>
+        );
+    } else if (value && !isCorrect) {
+      bgColor = "bg-red-500 text-white"; 
+    }
+
+    return (
+      <div className={`flex flex-col items-center justify-center p-2 rounded ${bgColor} transition-all duration-500 border border-slate-200 dark:border-slate-600 shadow-sm h-20 text-center overflow-hidden`}>
+        <span className="text-xs opacity-80 uppercase tracking-wider mb-1 font-semibold truncate w-full">{label}</span>
+        <div className="flex items-center gap-1 font-bold text-sm sm:text-base leading-tight">
+          {content}
+          {numericIndicator === 'higher' && <Navigation className="w-4 h-4 rotate-0 fill-current" />}
+          {numericIndicator === 'lower' && <Navigation className="w-4 h-4 rotate-180 fill-current" />}
+        </div>
+      </div>
+    );
+  };
+
+  if (!targetCity) return <div className="p-10 text-center">Ladataan peliä...</div>;
+
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-sans pb-20">
+      
+      {/* Header */}
+      <div className="bg-blue-600 dark:bg-blue-800 text-white p-6 shadow-lg mb-8">
+        <div className="max-w-4xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+          <div className="flex flex-col items-center md:items-start">
+            <h1 className="text-4xl font-extrabold tracking-tight mb-1 flex items-center gap-3">
+              <Globe className="w-8 h-8" /> CityDle
+            </h1>
+            <p className="opacity-90 text-sm">Arvaa kaupunki vihjeiden avulla!</p>
+          </div>
+          
+          <div className="flex gap-6 bg-blue-700/50 p-3 rounded-lg backdrop-blur-sm">
+            <div className="text-center">
+              <p className="text-xs uppercase opacity-75 font-semibold">Pisteet</p>
+              <p className="text-2xl font-bold font-mono">{score}</p>
+            </div>
+            <div className="w-px bg-white/20"></div>
+            <div className="text-center">
+              <p className="text-xs uppercase opacity-75 font-semibold flex items-center gap-1">
+                 <Trophy className="w-3 h-3" /> Ennätys
+              </p>
+              <p className="text-2xl font-bold font-mono">{highScore}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-4xl mx-auto px-4">
+        
+        {/* Game Area */}
+        <div className="space-y-6">
+          
+          {/* Input Section */}
+          {gameState === 'playing' && (
+            <div className="relative max-w-md mx-auto z-50">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
+                <input
+                  type="text"
+                  value={input}
+                  onChange={(e) => {
+                    setInput(e.target.value);
+                    setShowSuggestions(true);
+                  }}
+                  onFocus={() => setShowSuggestions(true)}
+                  placeholder="Kirjoita kaupunki..."
+                  className="w-full pl-10 pr-4 py-4 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:border-blue-500 shadow-sm text-lg"
+                />
+              </div>
+
+              {/* Suggestions Dropdown */}
+              {showSuggestions && input.length > 0 && (
+                <div className="absolute w-full mt-2 bg-white dark:bg-slate-800 rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 max-h-60 overflow-y-auto overflow-x-hidden z-50">
+                  {filteredCities.length > 0 ? (
+                    filteredCities.map((city) => (
+                      <button
+                        key={city.name}
+                        onClick={() => handleGuess(city.name)}
+                        className="w-full text-left px-4 py-3 hover:bg-blue-50 dark:hover:bg-slate-700 transition-colors border-b border-slate-100 dark:border-slate-700 last:border-0"
+                      >
+                        <span className="font-bold">{city.name}</span>
+                        <span className="text-sm text-gray-500 dark:text-gray-400 ml-2">({city.country})</span>
+                      </button>
+                    ))
+                  ) : (
+                    <div className="p-4 text-gray-500 text-center">Ei löydy kaupunkia listalta</div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Victory Message */}
+          {gameState === 'won' && (
+            <div className="bg-green-100 dark:bg-green-900/30 border-2 border-green-500 text-green-700 dark:text-green-300 p-6 rounded-xl text-center shadow-lg animate-bounce-short">
+              <div className="flex justify-center mb-4">
+                 <div className="relative">
+                    <Trophy className="w-16 h-16 text-yellow-500" />
+                    <Star className="w-8 h-8 text-yellow-300 absolute -top-2 -right-2 animate-spin-slow" fill="currentColor" />
+                 </div>
+              </div>
+              <h2 className="text-3xl font-bold mb-2">Onneksi olkoon!</h2>
+              <p className="mb-2 text-lg">Oikea kaupunki oli <span className="font-extrabold">{targetCity.name}</span></p>
+              <div className="text-2xl font-mono font-bold mb-6 bg-white/50 dark:bg-black/20 inline-block px-4 py-2 rounded-lg">
+                Pisteesi: {score}
+              </div>
+              
+              <div className="flex flex-col items-center gap-4">
+                <button 
+                  onClick={startNewGame}
+                  className="inline-flex items-center justify-center gap-2 bg-green-600 hover:bg-green-700 text-white px-6 py-3 rounded-xl font-bold transition-transform hover:scale-105 shadow-md"
+                >
+                  <RefreshCw className="w-5 h-5" /> Uusi peli
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Guesses Grid */}
+          <div className="space-y-3">
+            {guesses.map((guess, index) => {
+              const isNameCorrect = guess.name === targetCity.name;
+              const isContinentCorrect = guess.continent === targetCity.continent;
+              const isCountryCorrect = guess.country === targetCity.country;
+              const isHemisphereCorrect = guess.hemisphere === targetCity.hemisphere;
+              
+              // Population logic
+              const isPopCorrect = guess.population === targetCity.population; 
+              let popIndicator = null;
+              if (targetCity.population > guess.population) popIndicator = 'higher';
+              if (targetCity.population < guess.population) popIndicator = 'lower';
+
+              return (
+                <div key={index} className="grid grid-cols-3 md:grid-cols-6 gap-2 animate-fade-in-up">
+                  {/* Kaupungin nimi (mobiilissa leveämpi) */}
+                  <div className="col-span-3 md:col-span-1">
+                     <AttributeCell label="Kaupunki" value={guess.name} isCorrect={isNameCorrect} />
+                  </div>
+                  
+                  <AttributeCell 
+                    label="Maanosa" 
+                    value={guess.continent} 
+                    isCorrect={isContinentCorrect} 
+                  />
+                  
+                  <AttributeCell 
+                    label="Maa" 
+                    value={guess.country} 
+                    isCorrect={isCountryCorrect} 
+                  />
+                  
+                  <AttributeCell 
+                    label="Asukasluku" 
+                    value={formatPop(guess.population)} 
+                    isCorrect={isNameCorrect} 
+                    numericIndicator={!isNameCorrect ? popIndicator : null}
+                  />
+                  
+                  <AttributeCell 
+                    label="Pallonpuolisko" 
+                    value={guess.hemisphere} 
+                    isCorrect={isHemisphereCorrect} 
+                  />
+
+                  {/* UUSI SARAKE: ETÄISYYS */}
+                  <AttributeCell 
+                    label="Etäisyys" 
+                    value={`${guess.distance} km`}
+                    type="distance"
+                    isCorrect={isNameCorrect}
+                    distance={guess.distance}
+                    bearing={guess.bearing}
+                  />
+                </div>
+              );
+            })}
+          </div>
+
+          {guesses.length === 0 && (
+            <div className="text-center text-gray-400 py-10">
+              <MapPin className="w-12 h-12 mx-auto mb-2 opacity-50" />
+              <p>Aloita kirjoittamalla kaupungin nimi yllä olevaan kenttään.</p>
+            </div>
+          )}
+
+          {/* Legend / Ohje */}
+          <div className="mt-12 bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm text-sm border border-slate-200 dark:border-slate-700">
+            <h3 className="font-bold mb-3 flex items-center gap-2 text-base"><AlertCircle className="w-5 h-5"/> Ohjeet</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <div className="w-5 h-5 bg-green-500 rounded shadow-sm"></div>
+                  <span>Oikea ominaisuus / Oikea kaupunki</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="w-5 h-5 bg-red-500 rounded shadow-sm"></div>
+                  <span>Väärä ominaisuus</span>
+                </div>
+                 <div className="flex items-center gap-2">
+                   <div className="w-5 h-5 bg-yellow-400 rounded shadow-sm"></div>
+                   <span>Todella lähellä (alle 1000 km)</span>
+                 </div>
+                 <div className="flex items-center gap-2">
+                   <div className="w-5 h-5 bg-orange-400 rounded shadow-sm"></div>
+                   <span>Lähellä (alle 3000 km)</span>
+                 </div>
+              </div>
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <Navigation className="w-5 h-5 rotate-0 text-blue-500" />
+                  <span>Oikea luku on suurempi</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Navigation className="w-5 h-5 rotate-180 text-blue-500" />
+                  <span>Oikea luku on pienempi</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Compass className="w-5 h-5 text-gray-600 dark:text-gray-300" />
+                  <span>Nuoli osoittaa kohteeseen (linnuntietä)</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+      
+      <style jsx global>{`
+        @keyframes fadeInUp {
+          from { opacity: 0; transform: translateY(20px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in-up {
+          animation: fadeInUp 0.5s ease-out forwards;
+        }
+        .animate-bounce-short {
+          animation: bounce 1s infinite;
+        }
+        @keyframes bounce {
+          0%, 100% { transform: translateY(-5%); }
+          50% { transform: translateY(0); }
+        }
+        .animate-spin-slow {
+           animation: spin 3s linear infinite;
+        }
+        @keyframes spin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+      `}</style>
+    </div>
+  );
+}
